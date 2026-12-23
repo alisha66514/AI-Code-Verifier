@@ -49,3 +49,11 @@ Open http://localhost:5173
 ## Limitations
 - A PASS only means the AI-generated tests passed; it is not proof of correctness.
 - Runs locally; it is not hardened for public deployment.
+
+## Screenshots
+
+![Login](screenshots/login.png)
+
+![Code editor](screenshots/code.png)
+
+![Verification result](screenshots/result.png)

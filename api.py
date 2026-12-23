@@ -1,15 +1,16 @@
-﻿from fastapi import Depends, FastAPI, HTTPException
+﻿import os
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from auth import router, current_user
+from auth import router, limited_user
 from main import app as graph
 
 api = FastAPI(title="AI Code Verification Platform")
 
 api.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=["http://localhost:5173", os.getenv("FRONTEND_URL", "")],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -27,7 +28,7 @@ def health():
 
 
 @api.post("/verify")
-def verify(request: VerifyRequest, user_id: int = Depends(current_user)):
+def verify(request: VerifyRequest, user_id: int = Depends(limited_user)):
 
     try:
         result = graph.invoke({
@@ -41,3 +42,5 @@ def verify(request: VerifyRequest, user_id: int = Depends(current_user)):
 
     keys = ["review", "bugs", "tests", "fix", "verdict", "test_output", "retry_count"]
     return {key: result[key] for key in keys}
+
+

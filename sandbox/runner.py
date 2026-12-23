@@ -1,46 +1,36 @@
-﻿import subprocess
-import tempfile
-import uuid
-from pathlib import Path
+﻿from dotenv import load_dotenv
+from e2b import CommandExitException, Sandbox, TimeoutException
 
-IMAGE = "code-verifier-sandbox"
+load_dotenv()
+TEMPLATE = "code-verifier"
 
 
 def run_tests(code: str, tests: str, timeout: int = 60) -> dict:
-    if subprocess.run(["docker", "info"], capture_output=True).returncode != 0:
-        return {"status": "ERROR", "exit_code": None,
-                "output": "Docker is not running. Start Docker Desktop and try again."}
+    try:
+        with Sandbox.create(template=TEMPLATE, timeout=timeout + 30,
+                            allow_internet_access=False) as sandbox:
+            sandbox.files.write("/home/user/project/solution.py", code)
+            sandbox.files.write("/home/user/project/test_solution.py", tests)
+            try:
+                result = sandbox.commands.run(
+                    "cd /home/user/project && python -m pytest -q -p no:cacheprovider .",
+                    timeout=timeout,
+                )
+            except CommandExitException as error:
+                result = error
+    except TimeoutException:
+        return {"status": "TIMEOUT", "exit_code": None, "output": ""}
+    except Exception as error:
+        print(f"Sandbox error: {error}")
+        return {"status": "ERROR", "exit_code": None, "output": "Sandbox is unavailable."}
 
-    name = f"verify-{uuid.uuid4().hex[:8]}"
-
-    with tempfile.TemporaryDirectory() as tmp:
-        Path(tmp, "solution.py").write_text(code, encoding="utf-8")
-        Path(tmp, "test_solution.py").write_text(tests, encoding="utf-8")
-
-        command = [
-            "docker", "run", "--rm", "--name", name,
-            "--network", "none",
-            "--memory", "256m", "--memory-swap", "256m",
-            "--cpus", "1",
-            "--pids-limit", "64",
-            "--read-only", "--tmpfs", "/tmp",
-            "--cap-drop", "ALL",
-            "--security-opt", "no-new-privileges",
-            "-e", "PYTHONDONTWRITEBYTECODE=1",
-            "-v", f"{tmp}:/work:ro",
-            IMAGE,
-            "python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "/work",
-        ]
-
-        try:
-            result = subprocess.run(
-                command, capture_output=True, text=True,
-                encoding="utf-8", errors="replace", timeout=timeout,
-            )
-        except subprocess.TimeoutExpired:
-            subprocess.run(["docker", "kill", name], capture_output=True)
-            return {"status": "TIMEOUT", "exit_code": None, "output": ""}
-
-    status = {0: "PASS", 1: "FAIL"}.get(result.returncode, "ERROR")
+    status = {0: "PASS", 1: "FAIL"}.get(result.exit_code, "ERROR")
     output = (result.stdout + result.stderr)[-4000:]
-    return {"status": status, "exit_code": result.returncode, "output": output}
+    return {"status": status, "exit_code": result.exit_code, "output": output}
+
+
+if __name__ == "__main__":
+    tests = "from solution import divide\n\ndef test_decimal():\n    assert divide(5, 2) == 2.5\n"
+    for label, op in [("GOOD", "/"), ("BUGGY", "//")]:
+        result = run_tests(f"def divide(a, b):\n    return a {op} b\n", tests)
+        print(label, result["status"])

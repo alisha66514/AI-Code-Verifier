@@ -2,7 +2,7 @@ import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-const API = "http://localhost:8000";
+const API = "https://ai-code-verifier-api.vercel.app";
 
 const TABS = [
   ["review", "Reviewer", "Code review"],
